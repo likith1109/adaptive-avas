@@ -1,0 +1,179 @@
+# Adaptive AVAS Project Configuration
+# Read by modules in src/ to avoid hardcoded paths, seeds, or parameters.
+
+seed: 42
+
+data:
+  pie_annotations_dir: "data/raw/pie/annotations"
+  pie_zip_path: "data/raw/pie/PIE-master.zip"
+  camera_params_path: "data/raw/pie/camera_params/calibration_data.json"
+  chalmers_dir: "data/raw/chalmers"
+  chalmers_zip_path: "data/raw/chalmers/measurements.zip"
+  processed_dir: "data/processed"
+  output_dataset_path: "data/processed/avas_dataset.csv"
+  chalmers_profiles_path: "data/processed/chalmers_avas_speed_profiles.csv"
+  cache_dir: "data/processed/.cache"
+  image_width: 1920
+  image_height: 1080
+  fps: 30
+
+  # Physical & sensor preprocessing parameters
+  assumed_pedestrian_height_m: 1.7
+  max_valid_speed_kmh: 120.0
+  distance_smoothing_window_frames: 5
+  min_closing_speed_ms: 0.1
+  max_ttc_s: 60.0
+
+  # Risk-level thresholds based on Time-To-Collision (TTC) and pedestrian distance
+  risk_thresholds:
+    high:
+      max_ttc_s: 3.0
+      max_distance_m: 8.0
+    medium:
+      max_ttc_s: 6.0
+      max_distance_m: 15.0
+    low:
+      max_ttc_s: 12.0
+      max_distance_m: 25.0
+
+  # Chalmers AVAS acoustic analysis parameters
+  chalmers:
+    window_duration_s: 0.5
+    envelope_frame_rate_hz: 200.0
+    pitch_freq_band_hz: [150.0, 4000.0]
+    modulation_freq_band_hz: [1.0, 15.0]
+    speed_bin_width_kmh: 1.0
+    max_lookup_speed_kmh: 30.0
+    vehicles:
+      tesla_model_y: "vehicleA_AVAS_forwards.mat"
+      vw_id3: "vehicleB_AVAS.mat"
+      nissan_leaf: "vehicleC_AVAS_forwards.mat"
+
+  # Track-level train / val / test split ratios (split by ped_id, never by row)
+  split_ratios:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+
+  splits:
+    train:
+      - "set01"
+      - "set02"
+      - "set04"
+    val:
+      - "set05"
+      - "set06"
+    test:
+      - "set03"
+
+models:
+  models_dir: "models"
+  results_csv_path: "reports/results_stage2.csv"
+  figures_dir: "reports/figures"
+  feature_columns:
+    - "ego_speed_kmh"
+    - "ped_distance_m"
+    - "relative_speed_ms"
+    - "ttc_s"
+  risk_label_column: "risk_label"
+  risk_class_names:
+    - "none"
+    - "low"
+    - "medium"
+    - "high"
+  regression_target_columns:
+    - "target_volume_db"
+    - "target_pitch_hz"
+    - "target_repetition_rate_hz"
+
+  constant_avas:
+    predicted_risk_level: "medium"
+    predicted_risk_label: 2
+
+  logistic_regression:
+    max_iter: 1000
+    C: 1.0
+
+  random_forest:
+    n_estimators: 80
+    max_depth: 12
+    min_samples_leaf: 20
+    n_jobs: -1
+
+  mlp:
+    hidden_dims: [128, 64, 32]
+    dropout: 0.05
+    batch_size: 2048
+    learning_rate: 0.002
+    weight_decay: 0.0001
+    epochs: 25
+    early_stopping_patience: 5
+    # Combined loss weights: L_total = cls_loss_weight * CE + reg_loss_weight * MSE
+    # Equal weighting (1.0, 1.0) is evaluated first and tuned on the validation split
+    cls_loss_weight: 1.0
+    reg_loss_weight: 1.0
+    candidate_reg_weights: [1.0, 2.0]
+
+  lstm:
+    sequence_length: 20
+    hidden_dim: 48
+    num_layers: 1
+    dropout: 0.05
+    batch_size: 8192
+    learning_rate: 0.004
+    weight_decay: 0.0001
+    epochs: 14
+    early_stopping_patience: 4
+    cls_loss_weight: 1.0
+    reg_loss_weight: 2.0
+    train_sensor_jitter_std: 0.06
+    train_stride: 2
+
+evaluation:
+  noise_robustness_csv_path: "reports/noise_robustness.csv"
+  noise_robustness_plot_path: "reports/figures/noise_robustness.png"
+  motion_onset_plot_path: "reports/figures/motion_onset_case.png"
+  noisy_features:
+    - "ped_distance_m"
+    - "ttc_s"
+  noise_std_levels:
+    - 0.00
+    - 0.05
+    - 0.10
+    - 0.20
+    - 0.30
+
+demo:
+  default_model: "LSTM"
+  speed_min_kmh: 0.0
+  speed_max_kmh: 60.0
+  speed_default_kmh: 10.0
+  distance_min_m: 1.0
+  distance_max_m: 50.0
+  distance_default_m: 20.0
+  closing_min_ms: -5.0
+  closing_max_ms: 10.0
+  closing_default_ms: 2.0
+  noise_max_pct: 30
+  noise_step_pct: 5
+  # "Interpolate slider changes": this many intermediate frames between the old and new slider
+  # values are inserted (followed by the new value itself), so the LSTM sees a smooth approach
+  interpolation_frames: 4
+  # Motion-onset toggle: this many stationary frames, then a short ramp up to the slider speed
+  onset_stationary_frames: 15
+  onset_ramp_frames: 5
+  tone:
+    sample_rate: 22050
+    target_duration_s: 1.5
+    # Predicted dB SPL is mapped linearly onto a relative amplitude (NOT calibrated loudness)
+    volume_db_min: 60.0
+    volume_db_max: 112.0
+    amplitude_min: 0.08
+    amplitude_max: 0.90
+    harmonic_weights: [1.0, 0.5, 0.25]
+    beep_duty_cycle: 0.5
+    fade_ms: 4.0
+    pitch_clip_hz: [100.0, 3000.0]
+
+summary:
+  num_example_records: 5

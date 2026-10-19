@@ -1,0 +1,44 @@
+# Virtual environments
+venv/
+.venv/
+env/
+.env/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.cache/
+.pytest_cache/
+
+# Raw datasets (downloaded separately — see README.md)
+data/raw/
+
+# Processed CSV datasets (large & regenerable via src/data/build_avas_dataset.py)
+data/processed/*.csv
+data/processed/.cache/
+!data/processed/.gitkeep
+
+# Trained model checkpoints (regenerable via Stage 2 & Stage 3 scripts)
+models/*.pt
+models/*.pkl
+!models/.gitkeep
+
+# OS & editor junk files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+
+# Explicitly keep reports/ and reports/figures/ tracked
+!reports/
+!reports/*.csv
+!reports/figures/
+!reports/figures/*.png
