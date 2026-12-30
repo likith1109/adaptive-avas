@@ -1,3 +1,137 @@
+# Adaptive AVAS — Adaptive Acoustic Vehicle Alerting System for EVs
+
+This AIDNN course project uses pedestrian tracks and vehicle motion to adapt EV warning sounds. Install Python 3.13 and the dependencies in requirements.txt, then follow Setup Instructions and Reproducing Each Stage below. The repository excludes datasets, weights and generated replay media. Stage 2 and Stage 3 regenerate the risk models under models/. Run the crossing rebuild and replay commands after preparing PIE to populate the default demo.
+
+## Two prediction tasks
+
+- **Risk and sound control.** A shared MLP (128 → 64 → 32) or a 48-unit LSTM over 20 frames feeds a four-class risk head and regression outputs for volume, pitch and repetition rate. Risk labels come from distance and time-to-collision rules. High classification scores measure agreement with these rules.
+- **Crossing forecast.** The current-frame MLP and 12-step LSTM estimate whether crossing starts within one second. On the saved test split the LSTM detected 104 of 179 eligible crossings with 494 false escalations and window F1 of 0.2293. The MLP detected 103 with 654 false escalations and F1 of 0.2103. See [aggregate metrics](reports/crossing/metrics.csv).
+
+The default Streamlit view is synchronized PIE replay; the original slider demo is under **Experiments**. A separate small LSTM and current-frame MLP now forecast **observed crossing onset within one second**. See [OVERNIGHT_SUMMARY.md](OVERNIGHT_SUMMARY.md) for measured results, blockers, a 90-second demo script, and the report checklist.
+
+**Replay status:** The default is a **14-second Crossing scene**, using pedestrian `3_2_303` in local PIE `set03/video_0002.mp4`, source frames **11763–12182** inclusive (420 frames at 30 fps). Recorded crossing onset is frame **11943**, six seconds into the scene, followed by eight seconds of footage. The original frames 11853–11988 remain available as **Crossing close-up · 4.53 s**. The source's complete-download evidence remains in crossing-video-verification.json (local only). All six crossing-labeled tracks in this recording were reviewed (four have consecutive observed onsets; two have annotation gaps across the state change); selection is qualitative only. Selection, timing and verification (local only) includes the exact warning episodes. Models, thresholds, held-out evaluation and original short media are unchanged. Sidewalk pass and missed crossing still lack footage.
+
+
+## Standalone Dashcam Lab — presentation launch
+
+From the project root, run one command:
+
+```bash
+.venv/bin/python -m src.crossing.lab
+```
+
+Open **http://127.0.0.1:8765/**. The launcher builds the local gallery from existing replay data and verified substitutes, serves only the lab output, and starts Streamlit on port 8503 if it is not already running. Evaluation and Experiments links open the corresponding Streamlit view. Ctrl+C stops the lab and any Streamlit companion it started; it leaves a pre-existing Streamlit instance alone. Use `--build-only` to generate the lab without starting servers. No package installation, training, threshold tuning, evaluation write or video download is performed.
+
+The gallery contains three real-footage cards. Each opens the shared tested player with a larger presentation layout, A/B audio, half-speed and seek controls below the footage, and one timeline with separate Constant, Adaptive and PIE crossing rows. Selecting audio never changes which controller's trace is shown. The original 4.53-second close-up is inside Crossing. Unverified originals are listed separately from playable scenes.
+
+| Scene | Source and pedestrian | Inclusive source frames | Duration | Actual model outcome |
+|---|---|---|---|---|
+| Crossing | `set03/video_0002`, `3_2_303` | 11763–12182 | 14.00 s | Continuous through-onset alert enables at 5.37 s, 0.63 s before recorded onset. |
+| Sidewalk Pass (substitute) | `set03/video_0002`, `3_2_276` | 3626–3903 | 9.27 s | Non-crossing annotations throughout the track; adaptive warning OFF throughout this fully scored interval. |
+| Crossing Missed (substitute) | `set03/video_0002`, `3_2_289` | 5741–6100 | 12.00 s | No adaptive warning in the fully scored second before onset at frame 5921 (6.00 s); first post-onset warning at frame 5926 (6.17 s), 0.17 s late. |
+
+These are qualitative selections, not additional evaluation metrics. Substitutes were accepted only after checking the local source SHA-256 against the previously verified official download, XML recording ID/frame count, raw versus cached track observations, and the unchanged model outputs (including agreement with saved eligible held-out predictions). The original `video_0001.mp4` and `video_0010.mp4` in Downloads were zero bytes with partial downloads at inspection; neither was promoted to a verified source. The three original replay bundles and long scene remain unchanged.
+
+Firefox tests exercise all three scenes at 1366×768 and 1280×720, including real playback/seek/A-B at normal and half speed, late-warning state at onset, static comparative timelines, and the optional close-up. The test always closes its isolated Firefox browser. Evidence: dashcam-lab-verification.json (local only), Firefox report (local only), and gallery screenshot (local only). Subjective listening remains unverified.
+
+## Exact local commands
+
+Run from the repository root. Use the setup instructions below to create your local environment.
+
+```bash
+cd /home/likithshashidhar/Desktop/adaptive-avas
+source .venv/bin/activate
+export MPLCONFIGDIR=/tmp/avas-mpl
+
+# Full observed-crossing rebuild, training, validation tuning, and held-out evaluation.
+python -m src.crossing.train --rebuild
+
+# Recheck all aggregate metrics and produce per-recording comparisons without retraining.
+python -m src.crossing.evaluate
+
+# Build synchronized examples, WAVs, manifests, and self-contained offline HTML players.
+python -m src.crossing.replay
+
+# Rebuild only the long qualitative scene using the saved models and thresholds.
+python -m src.crossing.scene
+
+# Verified checks.
+python -m unittest discover -s tests -v
+python tests/check_app.py
+node tests/player_clock.cjs data/processed/crossing/replays/crossing.html data/processed/crossing/replays/sidewalk_pass.html data/processed/crossing/replays/crossing_missed.html
+
+# On your normal desktop terminal, outside the restricted execution sandbox:
+python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501
+```
+
+Visit `http://127.0.0.1:8501`. Local binding and disabled usage telemetry are also configured in `.streamlit/config.toml`. To view without a server, open `data/processed/crossing/replays/crossing_scene.html` in a browser; the original `crossing.html` close-up, `sidewalk_pass.html` and `crossing_missed.html` are also self-contained. Browser audio requires pressing Play. A/B changes retain the playback cursor; seeking, telemetry, boxes, warning timeline, and audio use the same audio clock. No external player assets are loaded.
+
+On another machine, provision the packages in `requirements.txt` in a local Python environment from already-available packages/wheels. The machine-specific `.pth` environment is not a portable dependency lock. No package installation is needed to use the current workspace environment.
+
+## Replay console and browser regression
+
+The player keeps the last decoded dashcam frame and its matching PIE boxes while seeking or buffering. Only one seek is issued at a time; newer slider targets replace the queued target. Normal playback uses the video clock with bounded drift correction instead of repeatedly seeking at every animation tick. Loading and media errors remain visible.
+
+The two AVAS buttons compare unchanged controller outputs at the same playback position. The **0.5× speed** option slows the audio schedule and video together while preserving tone pitch. **Onset −2 s** jumps to scene time 4.00 s. The side panel distinguishes model score/warning from recorded OBD speed and PIE annotations. Raw telemetry, diagnostic TTC audio and provenance remain expandable.
+
+The long scene uses six seconds before crossing and eight after, with inference run on the complete preceding track history before display trimming. The chosen track is annotated throughout this scene. The builder also supports footage outside a selected track: target boxes are not extrapolated, scores/annotations/warnings are null, unavailable timeline intervals are hatched, and adaptive audio is silent there without claiming a predicted OFF. Recorded OBD speed may remain available independently.
+
+Every real OFF gap is preserved. Constant AVAS is enabled for all 14 seconds. Crossing-aware AVAS has earlier bursts beginning at 0.93 s, including a longer 3.20–4.60 s episode. The continuous episode through onset is **5.37–8.03 s**, enabling 0.63 s before observed crossing at 6.00 s; later output contains intermittent short bursts through the clip end. These post-onset scores are outside the pre-onset forecasting task. The main episode's first nonzero WAV sample is at 5.409 s (0.591 s before onset); beep gating can delay waveform onset after controller enable. The lead callout describes controller enable, not acoustic perception. Full episode endpoints are in crossing-scene-timing.json (local only); end times are exclusive. These are selected-example timings, not aggregate metrics.
+
+With the app running, use `.venv/bin/python tests/browser_scene.py http://127.0.0.1:8503` for the real Chrome checks at both speeds. `tests/browser_replay.py` checks the optional close-up and buffering/error behavior. `tests/browser_firefox.py` documents the isolated Firefox BiDi setup for the long scene. Tests use the existing local browsers and packages and never download dependencies. Browser reports and screenshots are in `reports/checkpoints/`. Subjective listening remains a manual check.
+
+## Enable actual PIE dashcam footage locally
+
+The generated examples identify these source recordings. Put the corresponding original videos at:
+
+```text
+data/raw/pie/videos/set03/video_0002.mp4  # scene: 11763–12182; optional close-up: 11853–11988
+data/raw/pie/videos/set03/video_0010.mp4  # sidewalk pass: frames 17881–17995
+data/raw/pie/videos/set03/video_0001.mp4  # missed crossing: frames 16939–17074
+```
+
+Then rerun `python -m src.crossing.replay`. The builder uses the original source frame number / configured 30 fps for frame alignment, cuts only each configured replay interval with the locally installed ffmpeg, and overlays every visible annotated pedestrian in that recording. AVI/MOV/WebM sources with the same base name are also supported. Do not rename an unrelated video to match these recordings. Until matching footage exists, status stays `annotation_only_missing_video`. No video is downloaded automatically.
+
+## Observed-crossing protocol and measured results
+
+This task is separate from the original TTC-derived risk/acoustic regression task below. It parses the original per-frame XML `cross` annotations and OBD telemetry; it does **not** use track crossing labels, annotated intention probabilities, crossing timestamps, future geometry, or the old processed dataset as inputs.
+
+- Source recordings are assigned **before window construction**: train sets 01/02/04 (23 recordings), validation sets 05/06 (11), test set 03 (19). There is no recording overlap. Manifests include pedestrian counts and recording IDs.
+- Forecast samples end while the pedestrian is observed non-crossing and before the first observed crossing. Positive = a consecutive observed `0 → 1` transition in `(t, t+1 s]`. Negatives require the complete next second to be observed. Gaps, irrelevant labels, already-crossing history, and right-censored negatives are excluded. Events without an eligible preceding forecast window are outside the reported event denominator.
+- LSTM: 12 observations spaced 3 frames apart (1.1 seconds of history); current-frame MLP: only the endpoint feature vector. Both see normalized box position/size, causal image velocity, current OBD speed, geometric distance/TTC proxies, and observed walking/looking/occlusion cues. “Current-frame” describes the MLP input: engineered velocity/TTC themselves use current and previous observations. Annotation cues are oracle observations, not an implemented vision detector.
+- Trailing distance smoothing, backward differences, and forward-only telemetry filling are causal. Normalization and class weights are fitted on training windows only. Hidden sizes 16/32, early stopping epochs, probability thresholds, and TTC thresholds are tuned on validation recordings only. Fixed seed: 42; deterministic CPU training.
+- Weighted BCE addresses class imbalance, so displayed crossing probabilities are **uncalibrated scores**. Selected LSTM: hidden size 16, epoch 4, threshold 0.6. Selected MLP: hidden size 32, epoch 5, threshold 0.6.
+
+Actual held-out results on **59,740 windows** (1,711 positives), with **179 eligible crossing events**:
+
+| Method | Precision | Recall | F1 | Mean lead, detected events (s) | Missed crossings | False escalations |
+|---|---:|---:|---:|---:|---:|---:|
+| Current-frame MLP | 0.1349 | 0.4769 | 0.2103 | 0.7942 | 76 | 654 |
+| Small LSTM / crossing-aware | 0.1501 | 0.4851 | 0.2293 | 0.7968 | 75 | 494 |
+| Raw TTC (≤9 s) | 0.0164 | 0.1935 | 0.0302 | 0.7316 | 122 | 1,278 |
+| Smoothed TTC (≤12 s) | 0.0171 | 0.2279 | 0.0317 | 0.7245 | 115 | 1,132 |
+
+All methods use the **same eligible held-out windows**, including the same observed pedestrian tracks. Precision/recall/F1 are window-level onset forecasts, not collision-risk labels. Lead time is the earliest correct warning **within the one-second horizon**, conditional on detection; misses are reported separately. A false escalation is the start of a contiguous false-positive run, reset at gaps; it is not a count of false-positive frames. Exposure is 5,974 **pedestrian seconds**, with simultaneous tracks counted separately, not driving time. Raw/smoothed TTC thresholds above are validation optima for this onset task, not safety thresholds. The crossing-aware escalation rule is exactly the selected LSTM threshold, so its classification metrics equal the LSTM's; it is not an additional independent model.
+
+The existing AVAS LSTM supplies the pitch/volume/repetition parameters for B, raw TTC, and smoothed TTC audio. A uses a configured constant tone. The new crossing model gates B escalation. Acoustic regression quality was not reevaluated in this run; the old AVAS checkpoints have their original training protocol. Audio amplitude is relative, not calibrated dB SPL. These results do not establish collision avoidance, legal compliance, or reduced real-world noise.
+
+## Local outputs and verification
+
+- `models/crossing/{lstm,mlp}.pt`: separate weights, scaler statistics, thresholds, feature order and configuration.
+- `data/processed/crossing/split_manifest.json` and `tracks.pkl`: recording splits and parsed causal features. Use `--rebuild` after changes to data or feature configuration; the default cache does not detect such changes automatically.
+- `reports/crossing/metrics.csv`, `per_recording_metrics.csv`, `test_predictions.csv`, `training.json`, `counts.json`: measured results, per-window predictions, validation candidates, epochs and class counts.
+- `reports/figures/crossing_comparison.png`: held-out precision/recall/F1 plot.
+- `data/processed/crossing/replays/`: a long Crossing scene, the original short close-up, two annotation-only examples, and a provenance manifest. Examples are intentionally selected to illustrate a detected crossing, a missed crossing, and a close sidewalk pass; they are not a random performance sample. The missed example warns only after crossing starts.
+- `reports/checkpoints/`: stage checkpoints, original uncommitted-work backup, training/replay/test logs, environment details and verification status. Existing risk/noise CSV edits and checkpoints were preserved. No git commit or push was made.
+
+The original six regression tests passed: observed onset/censoring, no future input/gap bridging, causal XML features under future perturbation, disjoint recordings, checkpoint/prediction/metric recomputation, and exact WAV/frame alignment including silence. Streamlit AppTest passed both replay scenarios, evaluation, original sliders and MLP selection. After adding the Crossing footage, WAV/frame alignment was checked again, and Node checks passed the player control clock, A/B cursor preservation, seeking, frame HUD, restart, play/pause state, and appropriate video labeling for all three players, plus video seek/drift synchronization for Crossing. All 136 real-video frames were compared with an independent source extraction. Real-browser replay checks now pass in headless Chrome and Firefox against the running app. Chrome also verifies queued rapid seeks, retained image/boxes during a forced unready frame, visible playback errors, and a closed console that fits 1366×768 and 1280×720 without scrolling. **Human listening and physical loudness remain unverified.**
+
+---
+
+## Original risk/acoustic project documentation (preserved)
+
+The following text describes earlier work and its original claims. Its historical numerical results were not rerun or adopted as observed-crossing results during this run.
+
 # Adaptive AVAS: AI-Based Acoustic Vehicle Alerting System for Electric Vehicles
 
 Electric vehicles (EVs) operate near-silently at low urban speeds ($0\text{–}30\text{ km/h}$), posing an elevated collision risk to pedestrians who rely on auditory cues. Conventional Acoustic Vehicle Alerting Systems (AVAS) emit a constant or purely speed-indexed warning sound regardless of whether a pedestrian is nearby, creating unnecessary urban noise pollution when streets are clear while failing to escalate urgency during sudden close-range encounters. This project develops a multi-head Artificial Neural Network (MLP and temporal LSTM) for an **adaptive AVAS** that jointly predicts a 4-class pedestrian collision risk level (`none`, `low`, `medium`, `high`) and continuous acoustic warning parameters (**volume in dB SPL**, **pitch in Hz**, and **repetition rate in Hz**). The pipeline is grounded in real urban driving kinematics from the **Pedestrian Intention Estimation (PIE)** dataset ($1,842$ pedestrian tracks, $738,970$ annotated bounding-box frames) combined with real empirical acoustic pass-by measurements from the **Chalmers University EV AVAS dataset** across three production EVs (Tesla Model Y, Volkswagen ID.3, and Nissan Leaf).

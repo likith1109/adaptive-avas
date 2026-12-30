@@ -42,3 +42,22 @@ Desktop.ini
 !reports/*.csv
 !reports/figures/
 !reports/figures/*.png
+
+# Local observed-crossing caches, replay WAV/video/HTML, and new checkpoints
+data/processed/crossing/
+models/crossing/
+
+.env
+.env.*
+.aws/
+.codex/
+.agents/
+.streamlit/secrets.toml
+reports/checkpoints/
+reports/crossing/test_predictions.csv
+config.yaml.txt
+*.pem
+*.key
+*.pth
+*.ckpt
+*.joblib

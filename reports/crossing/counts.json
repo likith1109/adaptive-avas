@@ -1,0 +1,17 @@
+{
+  "train": {
+    "windows": 74588,
+    "positives": 2110,
+    "negatives": 72478
+  },
+  "val": {
+    "windows": 17851,
+    "positives": 405,
+    "negatives": 17446
+  },
+  "test": {
+    "windows": 59740,
+    "positives": 1711,
+    "negatives": 58029
+  }
+}

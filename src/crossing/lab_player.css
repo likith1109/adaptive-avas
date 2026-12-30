@@ -1,0 +1,60 @@
+/* Presentation skin only. The decoded-frame retention and media clocks are shared. */
+[hidden]{display:none!important}
+body{font-size:16px;background:#0c1219}
+.console{max-width:none;border:0;border-radius:0;padding:4px 20px 4px;height:100vh;display:flex;flex-direction:column;gap:8px}
+.topline{display:none}
+.layout{grid-template-columns:minmax(0,1fr) 250px;gap:18px;flex:1;min-height:0}
+.layout>section{display:flex;flex-direction:column;min-width:0;min-height:0}
+.footage{height:auto;flex:1;min-height:0;border:1px solid #303d4b;border-radius:9px}
+/* The canvas preserves its native 16:9 ratio inside the available viewport. */
+#scene{width:100%;height:100%;object-fit:contain}
+.image-label,#status{font-size:12px}
+.side{padding:14px;gap:12px;overflow:auto}
+.label{font-size:14px;line-height:1.3}
+.value{font-size:30px;line-height:1.15}
+.value small,.score-note{font-size:12px;line-height:1.4}
+#observed{font-size:16px}
+#outcome{font-size:16px;line-height:1.4;color:#ffcd70;font-weight:600}
+#outcome-panel{display:none!important} /* Outcome is already in the lab header and timeline. */
+.metric{padding-bottom:12px}
+.transport{font-size:14px;gap:8px;margin-top:10px}
+button,select{padding:8px 10px}
+.ab button{font-size:14px;padding:8px 10px}
+#clock{font-size:14px;min-width:110px}
+#seek{height:16px;margin:8px 0 0}
+.timeline{margin:0;padding-top:10px;flex-shrink:0}
+.timeline-head{margin-bottom:8px}
+.timeline-head strong{font-size:14px!important}
+.lead{font-size:14px}
+.track-row{grid-template-columns:176px minmax(0,1fr);gap:12px;margin:6px 0}
+.track-label{font-size:14px}
+.track{height:14px}
+.constant-track .segment{background:#8197af}
+.axis{margin-left:188px;font-size:12px;height:17px}
+.explain{font-size:12px;gap:18px;line-height:1.4}
+.details{margin:0;padding-top:8px;font-size:12px;flex-shrink:0}
+.details[open]{max-height:180px;overflow:auto}
+@media(max-height:760px){
+ .console{gap:6px}
+ .side{gap:8px;padding:10px}
+ .metric{padding-bottom:8px}
+ .value{font-size:27px}
+ .timeline{padding-top:6px}
+ .track-row{margin:2px 0}
+ .timeline-head{margin-bottom:4px}
+}
+@media(max-width:1100px){
+ .layout{grid-template-columns:minmax(0,1fr) 220px;gap:12px}
+ .transport,.ab button{font-size:12px}
+ #clock{font-size:12px;min-width:100px}
+}
+@media(max-width:700px){
+ .console{height:auto;min-height:100vh;padding:8px}
+ .layout{display:block}
+ .footage{flex:none;height:auto;aspect-ratio:16/9}
+ .side{margin-top:10px;display:grid;grid-template-columns:1fr 1fr}
+ .side .metric{border:0}
+ .track-row{grid-template-columns:120px 1fr}
+ .axis{margin-left:132px}
+ .lead{font-size:12px}
+}
