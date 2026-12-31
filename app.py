@@ -1,6 +1,7 @@
 """Local PIE replay by default; original slider demo lives under Experiments."""
 from pathlib import Path
 import json
+from html import escape
 import runpy
 import pandas as pd
 import streamlit as st
@@ -15,12 +16,50 @@ view=st.sidebar.radio('View',views,index=views.index(requested_view) if requeste
 if view=='Experiments':
     runpy.run_path('src/demo/experiments.py',run_name='__main__')
 elif view=='Evaluation':
-    st.title('Held-out observed crossing forecasts')
+    st.title('Held-out evaluation')
+    st.caption('Crossing onset forecast · next 1 second · same test windows across methods')
     path=Path(cfg['crossing']['report_dir'])/'metrics.csv'
     if path.exists():
-        st.dataframe(pd.read_csv(path),hide_index=True)
-        st.image(str(Path(cfg['models']['figures_dir'])/'crossing_comparison.png'))
-        st.caption('Thresholds and model sizes selected on validation recordings. All methods use the same eligible test windows. Lead time is conditional on detected events within the 1 s forecast horizon. False escalations count false-positive runs; exposure is pedestrian time, not driving time.')
+        names={
+            'lstm':'Temporal LSTM',
+            'mlp':'Single-frame MLP',
+            'raw_ttc':'Raw TTC',
+            'smoothed_ttc':'Smoothed TTC',
+        }
+        metrics=pd.read_csv(path).set_index('model')
+        comparison=metrics.reindex(names).dropna(subset=['f1'])
+        if 'lstm' in comparison.index:
+            lstm=comparison.loc['lstm']
+            score,coverage,misses=st.columns(3)
+            score.metric('LSTM window F1',f"{lstm['f1']:.3f}",border=True)
+            coverage.metric('Crossings warned in time',f"{int(lstm['detected_crossings'])} / {int(lstm['eligible_crossings'])}",border=True)
+            misses.metric('Missed advance warnings',int(lstm['missed_crossings']),border=True)
+        if not comparison.empty:
+            st.subheader('F1 by method')
+            st.caption('Window-level score · bars use the full 0–1 scale')
+            html_rows=[]
+            for key,row in comparison.iterrows():
+                value=float(row['f1'])
+                color='#5dbfa6' if key=='lstm' else '#7d91aa'
+                html_rows.append(f"""
+                    <div class="avas-result-row">
+                        <span>{escape(names[key])}</span>
+                        <span class="avas-result-track" aria-hidden="true">
+                            <span style="width:{value:.3%};background:{color}"></span>
+                        </span>
+                        <strong>{value:.3f}</strong>
+                    </div>""")
+            st.markdown("""
+                <style>
+                .avas-result-row{display:grid;grid-template-columns:minmax(100px,10rem) 1fr 4ch;
+                    gap:12px;align-items:center;padding:0.45rem 0;font-variant-numeric:tabular-nums}
+                .avas-result-track{display:block;height:10px;background:#808a962e;border-radius:8px;overflow:hidden}
+                .avas-result-track>span{display:block;height:100%;border-radius:8px}
+                </style>"""+''.join(html_rows),unsafe_allow_html=True)
+        st.subheader('Test metrics')
+        table=metrics.rename(index={**names,'crossing_aware':'Crossing-aware (same LSTM gate)'})
+        st.dataframe(table.rename_axis('Method').reset_index(),hide_index=True)
+        st.caption('Lead time is measured on detected events within the one-second forecast horizon. False escalations count runs of false positives. Exposure is measured in pedestrian seconds.')
     else:
         st.info('Run python -m src.crossing.train to generate measured evaluation.')
 else:
