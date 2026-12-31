@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 from html import escape
 import runpy
+from textwrap import dedent
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
@@ -41,21 +42,21 @@ elif view=='Evaluation':
             for key,row in comparison.iterrows():
                 value=float(row['f1'])
                 color='#5dbfa6' if key=='lstm' else '#7d91aa'
-                html_rows.append(f"""
+                html_rows.append(dedent(f"""
                     <div class="avas-result-row">
                         <span>{escape(names[key])}</span>
                         <span class="avas-result-track" aria-hidden="true">
                             <span style="width:{value:.3%};background:{color}"></span>
                         </span>
                         <strong>{value:.3f}</strong>
-                    </div>""")
-            st.markdown("""
+                    </div>""").strip())
+            st.markdown(dedent("""
                 <style>
                 .avas-result-row{display:grid;grid-template-columns:minmax(100px,10rem) 1fr 4ch;
                     gap:12px;align-items:center;padding:0.45rem 0;font-variant-numeric:tabular-nums}
                 .avas-result-track{display:block;height:10px;background:#808a962e;border-radius:8px;overflow:hidden}
                 .avas-result-track>span{display:block;height:100%;border-radius:8px}
-                </style>"""+''.join(html_rows),unsafe_allow_html=True)
+                </style>""").strip()+'\n'+'\n'.join(html_rows),unsafe_allow_html=True)
         st.subheader('Test metrics')
         table=metrics.rename(index={**names,'crossing_aware':'Crossing-aware (same LSTM gate)'})
         st.dataframe(table.rename_axis('Method').reset_index(),hide_index=True)
