@@ -12,7 +12,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif}
 a{color:var(--green);text-decoration:none}
 a:hover{text-decoration:underline}
-button,input{font:inherit}
+button,input,select{font:inherit}
 a:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid var(--green);outline-offset:4px}
 header{border-bottom:1px solid var(--line);padding:17px max(20px,calc((100vw - 1260px)/2));display:flex;justify-content:space-between;gap:12px}
 header strong{letter-spacing:.01em}
@@ -35,6 +35,12 @@ input[type=range]{grid-column:1/-1;width:100%;margin:0;accent-color:var(--green)
 output{font:700 19px ui-monospace,monospace;color:var(--green)}
 button{background:#27383e;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:7px 9px;cursor:pointer}
 button:hover{border-color:var(--green)}
+.model-select{display:flex;align-items:center;gap:10px;margin-bottom:12px;color:var(--muted)}
+.model-select select{padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink)}
+.model-notes{margin-top:10px}
+.model-notes summary{cursor:pointer;color:var(--green);font-size:13px}
+.model-notes p{margin-top:6px}
+.model-notes code{overflow-wrap:anywhere}
 .saved-threshold{display:flex;justify-content:space-between;align-items:center;gap:8px;grid-column:1/-1;font-size:12px;color:var(--muted)}
 .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
 .metrics>div{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px}
@@ -66,6 +72,9 @@ tbody>tr:last-child>td{border-bottom:0}
   </section>
   <section class="panel">
    <h2>Try another threshold</h2>
+   <div class="model-select" id="model-select" hidden><label for="encoder">Sequence model</label>
+    <select id="encoder"><option value="lstm">Temporal LSTM</option><option value="gru">GRU challenger</option></select>
+   </div>
    <div class="controls">
     <label for="threshold">Crossing score threshold</label><output id="level" for="threshold"></output>
     <input type="range" id="threshold" min="0" step="1">
@@ -86,13 +95,24 @@ tbody>tr:last-child>td{border-bottom:0}
    <thead><tr><th scope="col">Method</th><th scope="col">Warned in time</th><th scope="col">Missed crossings</th><th scope="col">False alerts</th><th scope="col">Window F1</th></tr></thead>
    <tbody id="method-rows"></tbody>
   </table>
+  <details class="model-notes">
+   <summary>How the LSTM and GRU use sequence history</summary>
+   <p class="note">Both read the same pedestrian feature sequence. An LSTM uses input, forget and output gates with a separate cell state. A GRU uses reset and update gates and carries a single hidden state.</p>
+   <p class="note" id="gru-model-note"></p>
+  </details>
  </section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const format=new Intl.NumberFormat('en-IN');
 function setup(data){
- const saved=data.baseline;
+ const encoder=$('encoder');
+ let selected=data;
+ let saved=data.baseline;
+ $('gru-model-note').textContent=data.gru?
+  ('GRU: '+data.gru.hidden+' hidden units, '+data.gru.parameters+' trainable parameters, validation-selected epoch '+data.gru.epoch+(data.gru.quick?' (quick run with a reduced training budget).':'.')) :
+  data.gru_detail;
+ $('model-select').hidden=!data.gru;
  if(data.methods.length){
   for(const method of data.methods){
    const row=document.createElement('tr');
@@ -110,10 +130,14 @@ function setup(data){
  $('scope').hidden=false;
  $('scope').textContent=format.format(data.windows)+' windows · '+data.recordings+' recordings';
  const slider=$('threshold'),canvas=$('chart');
- const initial=data.points.findIndex(p=>p.threshold===saved.threshold);
- slider.max=data.points.length-1;
- slider.value=initial;
- $('saved-label').textContent='Saved threshold '+saved.threshold.toFixed(2);
+ let initial;
+ function resetRange(){
+  initial=selected.points.findIndex(p=>p.threshold===saved.threshold);
+  slider.max=selected.points.length-1;
+  slider.value=initial;
+  $('saved-label').textContent='Saved threshold '+saved.threshold.toFixed(2);
+ }
+ resetRange();
  function plot(point){
   const width=canvas.clientWidth,height=canvas.clientHeight,ratio=window.devicePixelRatio||1;
   if(!width||!height)return;
@@ -121,7 +145,7 @@ function setup(data){
   const ctx=canvas.getContext('2d');
   ctx.scale(ratio,ratio);
   const left=45,right=width-20,top=16,bottom=height-47;
-  const falseMax=Math.max(100,Math.ceil(Math.max(...data.points.map(p=>p.false_alerts))/100)*100);
+  const falseMax=Math.max(100,Math.ceil(Math.max(...data.points.map(p=>p.false_alerts),...(data.gru?.points??[]).map(p=>p.false_alerts))/100)*100);
   const x=value=>left+(right-left)*value/falseMax;
   const y=value=>bottom-(bottom-top)*value/data.eligible;
   ctx.font='11px system-ui';ctx.fillStyle='#b8c7ca';ctx.strokeStyle='#36464c';
@@ -134,7 +158,7 @@ function setup(data){
   });
   ctx.fillText('False-alert runs',left+(right-left)/2,bottom+35);
   ctx.strokeStyle='#77958b';ctx.lineWidth=1.7;ctx.beginPath();
-  data.points.forEach((p,i)=>{
+  selected.points.forEach((p,i)=>{
    const px=x(p.false_alerts),py=y(p.detected);
    if(i)ctx.lineTo(px,py);else ctx.moveTo(px,py);
   });
@@ -149,7 +173,7 @@ function setup(data){
   $(target).textContent=difference===0?'Same as saved':(difference>0?'+':'−')+Math.abs(difference).toFixed(digits)+' vs. saved';
  }
  function render(){
-  const point=data.points[Number(slider.value)];
+  const point=selected.points[Number(slider.value)];
   $('level').value=point.threshold.toFixed(2);
   slider.setAttribute('aria-valuetext',point.threshold.toFixed(2));
   $('detected').textContent=point.detected+' / '+data.eligible;
@@ -162,6 +186,12 @@ function setup(data){
   compare('f1-delta',point.f1,saved.f1,3);
   plot(point);
  }
+ encoder.onchange=()=>{
+  selected=encoder.value==='gru'&&data.gru?data.gru:data;
+  saved=selected.baseline;
+  resetRange();
+  render();
+ };
  slider.addEventListener('input',render);
  $('reset').onclick=()=>{slider.value=initial;render();};
  window.addEventListener('resize',render);
