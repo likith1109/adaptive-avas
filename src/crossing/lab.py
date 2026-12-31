@@ -15,10 +15,10 @@ from src.data.load_pie_annotations import load_config
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build-only', action='store_true', help='Generate the local lab without opening sockets')
-    parser.add_argument('--port', type=int, help='Override the Dashcam Lab port for this run')
+    parser.add_argument('--port', type=int, help='Override the Dashcam Lab port (0 selects a free port)')
     args = parser.parse_args()
-    if args.port is not None and not 1 <= args.port <= 65535:
-        parser.error('--port must be between 1 and 65535')
+    if args.port is not None and not 0 <= args.port <= 65535:
+        parser.error('--port must be between 0 and 65535')
     cfg = load_config()
     settings = cfg['crossing']['dashcam_lab']
     output = build_lab(cfg)
@@ -41,7 +41,8 @@ def main():
         log.close()
     try:
         with ThreadingHTTPServer((host, port), handler) as server:
-            print(f'Adaptive AVAS Dashcam Lab: http://{host}:{port}/', flush=True)
+            actual_port = server.server_address[1]
+            print(f'Adaptive AVAS Dashcam Lab: http://{host}:{actual_port}/', flush=True)
             print(f"Streamlit tools: http://{host}:{settings['streamlit_port']}/", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
