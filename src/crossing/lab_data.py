@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from src.crossing.benchmark import build_benchmark
 from src.crossing.data import read_recording
 from src.crossing.replay import audio_samples, component_html, find_video, wav_bytes
 from src.crossing.scene import scene_rows, warning_episodes
@@ -203,6 +204,7 @@ def build_lab(cfg):
                 streamlit=f"http://{settings['host']}:{settings['streamlit_port']}")
     (output/'catalog.json').write_text(json.dumps(data, indent=2))
     (output/'index.html').write_text(Path('src/crossing/lab.html').read_text())
+    build_benchmark(cfg, output)
     report = dict(source_identity=evidence, scenes=catalog, downloads=downloads,
                   qualitative_only=True, thresholds_and_evaluation_unchanged=True)
     Path('reports/checkpoints/dashcam-lab-data.json').write_text(json.dumps(report, indent=2))
