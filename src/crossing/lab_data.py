@@ -175,7 +175,8 @@ def build_lab(cfg):
     for scene in names:
         bundle = bundles[scene]
         player = output/'players'/f'{scene}.html'
-        player.write_text(component_html(bundle, replays, presentation=True))
+        presentation_bundle = {**bundle, 'forecast_horizon_s': c['horizon_s']}
+        player.write_text(component_html(presentation_bundle, replays, presentation=True))
         thumb = output/'thumbnails'/f'{scene}.jpg'
         subprocess.run(['ffmpeg', '-y', '-v', 'error', '-threads', str(c['cpu_threads']),
                         '-ss', str(thumbnails[scene]), '-i', str(replays/bundle['video']),
@@ -185,7 +186,8 @@ def build_lab(cfg):
                             recording=bundle['recording'], ped_id=bundle['ped_id'],
                             frames=[bundle['rows'][0]['frame'], bundle['rows'][-1]['frame']],
                             substitute=scene != 'crossing', outcome=bundle['lab_outcome']))
-    (output/'players'/'crossing_closeup.html').write_text(component_html(closeup, replays, presentation=True))
+    closeup_bundle = {**closeup, 'forecast_horizon_s': c['horizon_s']}
+    (output/'players'/'crossing_closeup.html').write_text(component_html(closeup_bundle, replays, presentation=True))
     catalog[0]['closeup'] = 'players/crossing_closeup.html'
     unavailable = []
     downloads = []
