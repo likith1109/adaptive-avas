@@ -1,4 +1,5 @@
 """Summarize alternative thresholds on saved held-out predictions for the local demo."""
+import hashlib
 import json
 from pathlib import Path
 
@@ -41,11 +42,48 @@ def threshold_sweep(saved, stride, thresholds):
     return dict(eligible=eligible, windows=len(ordered), recordings=ordered['recording'].nunique(), points=points)
 
 
+def add_gru(payload, saved, prediction_path, crossing):
+    """Publish the challenger only when its scores match this exact split."""
+    directory = Path(crossing['output_dir'])/'gru'
+    artifact = directory/'result.json'
+    if not artifact.exists():
+        return
+    try:
+        result = json.loads(artifact.read_text())
+        if hashlib.sha256(prediction_path.read_bytes()).hexdigest() != result['baseline_sha256']:
+            raise ValueError('GRU was evaluated on a different saved test run.')
+        score_path = directory/'scores.npy'
+        if hashlib.sha256(score_path.read_bytes()).hexdigest() != result['scores_sha256']:
+            raise ValueError('GRU scores differ from the evaluated artifact.')
+        scores = np.load(score_path,allow_pickle=False)
+        if scores.shape != (len(saved),):
+            raise ValueError('GRU score count differs from the saved test windows.')
+        metrics = result['metrics']
+        reference = float(metrics['threshold'])
+        thresholds = sorted({i/100 for i in range(101)} | {reference})
+        # The sweep consumes a single score column. Supply the GRU values in the
+        # same chronological rows used for the LSTM.
+        sweep = threshold_sweep(saved.assign(lstm=scores),
+                                int(crossing['endpoint_stride_frames']),thresholds)
+        calibrated = next(p for p in sweep['points'] if p['threshold'] == reference)
+        baseline = dict(name='GRU challenger',threshold=reference,
+                        detected=metrics['detected_crossings'],missed=metrics['missed_crossings'],
+                        false_alerts=metrics['false_escalations'],f1=metrics['f1'])
+        if any(calibrated[k]!=baseline[k] for k in ('detected','missed','false_alerts')) or not np.isclose(calibrated['f1'],baseline['f1'],atol=1e-8,rtol=0):
+            raise ValueError('GRU scores do not reproduce the saved evaluation.')
+        payload['gru'] = dict(**sweep,baseline=baseline,quick=result['quick'],
+                              parameters=result['parameters'],hidden=result['chosen']['hidden'],
+                              epoch=result['chosen']['best_epoch'])
+        payload['methods'].insert(1,baseline)
+    except (OSError, KeyError, ValueError) as exc:
+        payload['gru_detail'] = f'GRU comparison unavailable: {exc}'
+
+
 def build_benchmark(config, output):
     """Write aggregate-only JSON and an offline HTML page. Full scores stay local."""
     crossing = config['crossing']
     report = Path(crossing['report_dir'])
-    payload = dict(points=[], methods=[], detail='')
+    payload = dict(points=[], methods=[], detail='', gru_detail='Train the GRU locally and restart the lab to enable comparison.')
     try:
         metrics = pd.read_csv(report/'metrics.csv').set_index('model')
         names = {'lstm':'Temporal LSTM', 'mlp':'Single-frame MLP',
@@ -69,6 +107,7 @@ def build_benchmark(config, output):
             if any(baseline[k] != lstm[k] for k in ('detected','missed','false_alerts')) or not np.isclose(baseline['f1'], lstm['f1'], atol=1e-8, rtol=0):
                 raise ValueError('Saved prediction windows do not match the recorded baseline.')
             payload.update(sweep)
+            add_gru(payload,saved,prediction_path,crossing)
         else:
             payload['detail'] = 'Interactive sweep needs the local test_predictions.csv. The recorded baseline comparison is available below.'
     except (OSError, KeyError, ValueError) as exc:
