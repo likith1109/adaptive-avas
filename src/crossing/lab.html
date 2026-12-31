@@ -23,6 +23,9 @@ h1{font-size:clamp(36px,5vw,62px);line-height:1;letter-spacing:-.055em;margin:0 
 .primary,.back,.variants button,.scene-nav button{border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:#25343d}
 .primary{background:var(--green);color:#16261e;padding:10px 15px;border-color:transparent;font-weight:720}
 .primary:hover{background:#d8ffe2}
+.hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.hero-benchmark{padding:10px 14px;border:1px solid #bbc7c879;border-radius:8px;color:var(--ink);font-weight:650;background:#17272e}
+.hero-benchmark:hover{border-color:var(--green)}
 .gallery-title{margin:24px 0 12px;font-size:19px;letter-spacing:-.015em}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .card{display:flex;flex-direction:column;min-width:0;padding:0;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:13px;overflow:hidden}
@@ -63,14 +66,14 @@ iframe{display:block;border:0;width:100%;height:100%;background:var(--bg)}
 </style></head><body>
 <header class="header">
  <button class="brand" id="home" aria-label="Show scene gallery"><span class="brand-mark" aria-hidden="true">◈</span>Adaptive AVAS</button>
- <nav class="nav" aria-label="Analysis tools"><a id="evaluation" target="_blank" rel="noopener">Evaluation ↗</a><a id="experiments" target="_blank" rel="noopener">Experiments ↗</a></nav>
+ <nav class="nav" aria-label="Analysis tools"><a href="benchmark.html">Decision Lab</a><a id="evaluation" target="_blank" rel="noopener">Evaluation ↗</a><a id="experiments" target="_blank" rel="noopener">Experiments ↗</a></nav>
 </header>
 <div id="loading" role="status">Loading verified replay scenes…</div><div id="error" role="alert" hidden></div>
 <main class="gallery" id="gallery" hidden>
  <section class="hero"><img id="hero-image" alt="" hidden><div class="hero-content">
   <h1>Dashcam Lab</h1>
   <p class="intro">Compare a constant EV warning with one triggered by a pedestrian crossing forecast.</p>
-  <button class="primary" id="start-demo" hidden>Open Crossing <span aria-hidden="true">→</span></button>
+  <div class="hero-actions"><button class="primary" id="start-demo" hidden>Open Crossing <span aria-hidden="true">→</span></button><a href="benchmark.html" class="hero-benchmark">Open Decision Lab <span aria-hidden="true">↗</span></a></div>
  </div></section>
  <h2 class="gallery-title">Replay scenes</h2>
  <div class="cards" id="cards" aria-label="Playable scenes"></div>
