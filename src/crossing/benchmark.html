@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decision Lab · Adaptive AVAS</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--bg:#10171c;--panel:#19252c;--line:#36464c;--ink:#f3f6ee;--muted:#b8c7ca;--green:#b8efc5;--gold:#ffc878}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif}
+a{color:var(--green);text-decoration:none}
+a:hover{text-decoration:underline}
+button,input{font:inherit}
+a:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid var(--green);outline-offset:4px}
+header{border-bottom:1px solid var(--line);padding:17px max(20px,calc((100vw - 1260px)/2));display:flex;justify-content:space-between;gap:12px}
+header strong{letter-spacing:.01em}
+main{max-width:1300px;margin:auto;padding:24px 20px 32px}
+.intro{display:flex;justify-content:space-between;align-items:end;gap:18px;margin-bottom:18px}
+h1{font-size:clamp(36px,5vw,56px);line-height:1;letter-spacing:-.06em;margin:0 0 8px}
+p{color:var(--muted);line-height:1.5;margin:0}
+.scope{color:var(--green);font:12px ui-monospace,monospace;padding:8px 10px;border:1px solid var(--line);border-radius:8px;white-space:nowrap}
+.grid{display:grid;grid-template-columns:minmax(0,1.68fr) minmax(275px,1fr);gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:16px;min-width:0}
+h2{font-size:17px;margin:0 0 10px;letter-spacing:-.01em}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;color:var(--muted);font-size:12px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:50%;background:var(--green)}
+.legend .saved{background:var(--gold)}
+canvas{display:block;width:100%;height:254px;margin-top:4px}
+.note{font-size:12px}
+.controls{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin-bottom:12px}
+input[type=range]{grid-column:1/-1;width:100%;margin:0;accent-color:var(--green)}
+output{font:700 19px ui-monospace,monospace;color:var(--green)}
+button{background:#27383e;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:7px 9px;cursor:pointer}
+button:hover{border-color:var(--green)}
+.saved-threshold{display:flex;justify-content:space-between;align-items:center;gap:8px;grid-column:1/-1;font-size:12px;color:var(--muted)}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.metrics>div{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px}
+dt{color:var(--muted);font-size:11px}
+dd{margin:3px 0;font-size:22px;line-height:1.1;font-weight:750;font-variant-numeric:tabular-nums}
+.delta{display:block;font-size:11px;color:var(--muted)}
+.method-panel{margin-top:14px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-size:12px;font-weight:550}
+th:first-child,td:first-child{text-align:left}
+tbody>tr:first-child{color:var(--green)}
+tbody>tr:last-child>td{border-bottom:0}
+#status{margin-bottom:14px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.intro{align-items:start;flex-direction:column}.scope{white-space:normal}}
+</style>
+</head>
+<body>
+<header><strong>Adaptive AVAS</strong><a href="./">← Dashcam Lab</a></header>
+<main>
+ <div class="intro"><div><h1>Decision Lab</h1><p>Compare warning thresholds on held-out pedestrian recordings.</p></div><div class="scope" id="scope" hidden></div></div>
+ <p id="status" role="status">Loading saved evaluation…</p>
+ <div class="grid" id="interactive" hidden>
+  <section class="panel">
+   <h2>Crossings warned in time vs. false alerts</h2>
+   <div class="legend"><span><i></i>Trial threshold</span><span><i class="saved"></i>Saved threshold</span></div>
+   <canvas id="chart" role="img" aria-label="Trade-off curve for caught crossings and false-alert runs"></canvas>
+   <p class="note">Each point uses the same held-out windows. False alerts count runs of false positives, so adjacent runs can merge as the threshold changes.</p>
+  </section>
+  <section class="panel">
+   <h2>Try another threshold</h2>
+   <div class="controls">
+    <label for="threshold">Crossing score threshold</label><output id="level" for="threshold"></output>
+    <input type="range" id="threshold" min="0" step="1">
+    <div class="saved-threshold"><span id="saved-label"></span><button id="reset" type="button">Reset</button></div>
+   </div>
+   <dl class="metrics" id="metrics" aria-live="polite">
+    <div><dt>Warned in time</dt><dd id="detected"></dd><span id="detected-delta" class="delta"></span></div>
+    <div><dt>Missed crossings</dt><dd id="missed"></dd><span id="missed-delta" class="delta"></span></div>
+    <div><dt>False alerts</dt><dd id="false-alerts"></dd><span id="false-delta" class="delta"></span></div>
+    <div><dt>Window F1</dt><dd id="f1"></dd><span id="f1-delta" class="delta"></span></div>
+   </dl>
+   <p class="note">This is a retrospective test. The saved operating threshold was selected on validation data.</p>
+  </section>
+ </div>
+ <section class="panel method-panel" id="method-panel" hidden>
+  <h2>Saved test results</h2>
+  <table aria-label="Saved held-out comparison">
+   <thead><tr><th scope="col">Method</th><th scope="col">Warned in time</th><th scope="col">Missed crossings</th><th scope="col">False alerts</th><th scope="col">Window F1</th></tr></thead>
+   <tbody id="method-rows"></tbody>
+  </table>
+ </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const format=new Intl.NumberFormat('en-IN');
+function setup(data){
+ const saved=data.baseline;
+ if(data.methods.length){
+  for(const method of data.methods){
+   const row=document.createElement('tr');
+   for(const value of [method.name,format.format(method.detected),format.format(method.missed),format.format(method.false_alerts),method.f1.toFixed(3)]){
+    const cell=document.createElement('td');cell.textContent=value;row.appendChild(cell);
+   }
+   $('method-rows').appendChild(row);
+  }
+  $('method-panel').hidden=false;
+ }
+ $('status').textContent=data.detail;
+ $('status').hidden=!data.detail;
+ if(!data.points.length)return;
+ $('interactive').hidden=false;
+ $('scope').hidden=false;
+ $('scope').textContent=format.format(data.windows)+' windows · '+data.recordings+' recordings';
+ const slider=$('threshold'),canvas=$('chart');
+ const initial=data.points.findIndex(p=>p.threshold===saved.threshold);
+ slider.max=data.points.length-1;
+ slider.value=initial;
+ $('saved-label').textContent='Saved threshold '+saved.threshold.toFixed(2);
+ function plot(point){
+  const width=canvas.clientWidth,height=canvas.clientHeight,ratio=window.devicePixelRatio||1;
+  if(!width||!height)return;
+  canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+  const ctx=canvas.getContext('2d');
+  ctx.scale(ratio,ratio);
+  const left=45,right=width-20,top=16,bottom=height-47;
+  const falseMax=Math.max(100,Math.ceil(Math.max(...data.points.map(p=>p.false_alerts))/100)*100);
+  const x=value=>left+(right-left)*value/falseMax;
+  const y=value=>bottom-(bottom-top)*value/data.eligible;
+  ctx.font='11px system-ui';ctx.fillStyle='#b8c7ca';ctx.strokeStyle='#36464c';
+  [0,.25,.5,.75,1].forEach(fraction=>{
+   const count=Math.round(data.eligible*fraction);
+   ctx.textAlign='right';ctx.fillText(count,left-8,y(count)+4);
+   ctx.beginPath();ctx.moveTo(left,y(count));ctx.lineTo(right,y(count));ctx.stroke();
+   const alerts=Math.round(falseMax*fraction);
+   ctx.textAlign='center';ctx.fillText(format.format(alerts),x(alerts),bottom+17);
+  });
+  ctx.fillText('False-alert runs',left+(right-left)/2,bottom+35);
+  ctx.strokeStyle='#77958b';ctx.lineWidth=1.7;ctx.beginPath();
+  data.points.forEach((p,i)=>{
+   const px=x(p.false_alerts),py=y(p.detected);
+   if(i)ctx.lineTo(px,py);else ctx.moveTo(px,py);
+  });
+  ctx.stroke();
+  for(const [p,color,r] of [[saved,'#ffc878',7],[point,'#b8efc5',4]]){
+   ctx.fillStyle=color;ctx.beginPath();ctx.arc(x(p.false_alerts),y(p.detected),r,0,Math.PI*2);ctx.fill();
+  }
+  canvas.setAttribute('aria-label',`At threshold ${point.threshold.toFixed(2)}, ${point.detected} crossings were warned in time with ${point.false_alerts} false-alert runs.`);
+ }
+ function compare(target,current,reference,digits=0){
+  const difference=Number((current-reference).toFixed(digits));
+  $(target).textContent=difference===0?'Same as saved':(difference>0?'+':'−')+Math.abs(difference).toFixed(digits)+' vs. saved';
+ }
+ function render(){
+  const point=data.points[Number(slider.value)];
+  $('level').value=point.threshold.toFixed(2);
+  slider.setAttribute('aria-valuetext',point.threshold.toFixed(2));
+  $('detected').textContent=point.detected+' / '+data.eligible;
+  $('missed').textContent=format.format(point.missed);
+  $('false-alerts').textContent=format.format(point.false_alerts);
+  $('f1').textContent=point.f1.toFixed(3);
+  compare('detected-delta',point.detected,saved.detected);
+  compare('missed-delta',point.missed,saved.missed);
+  compare('false-delta',point.false_alerts,saved.false_alerts);
+  compare('f1-delta',point.f1,saved.f1,3);
+  plot(point);
+ }
+ slider.addEventListener('input',render);
+ $('reset').onclick=()=>{slider.value=initial;render();};
+ window.addEventListener('resize',render);
+ render();
+}
+fetch('benchmark.json').then(response=>{
+ if(!response.ok)throw Error('Could not load the saved benchmark.');
+ return response.json();
+}).then(setup).catch(error=>{
+ $('status').hidden=false;
+ $('status').textContent=error.message;
+});
+</script>
+</body>
+</html>
