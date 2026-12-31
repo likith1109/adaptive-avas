@@ -20,13 +20,14 @@ class CrossingNet(nn.Module):
         self.kind = kind
         if kind == 'lstm':
             self.encoder = nn.LSTM(features, hidden, batch_first=True)
-            self.head = nn.Linear(hidden,1)
+        elif kind == 'gru':
+            self.encoder = nn.GRU(features, hidden, batch_first=True)
         else:
             self.encoder = nn.Sequential(nn.Linear(features,hidden),nn.ReLU())
-            self.head = nn.Linear(hidden,1)
+        self.head = nn.Linear(hidden,1)
 
     def forward(self,x):
-        if self.kind == 'lstm':
+        if self.kind in ('lstm', 'gru'):
             z,_ = self.encoder(x); z = z[:,-1]
         else:
             z = self.encoder(x[:,-1])
@@ -83,6 +84,43 @@ def event_metrics(y,pred,meta,tracks,cfg):
                 evaluated_pedestrian_seconds=len(y)*cfg['crossing']['endpoint_stride_frames']/cfg['data']['fps'])
 
 
+def fit_on_validation(kind,x,y,vx,vy,c,seed):
+    """Select size, epoch and threshold using only training and validation windows."""
+    candidates=[]
+    winner=None
+    for hidden in c['hidden_dims']:
+        torch.manual_seed(seed)
+        model=CrossingNet(kind,x.shape[-1],hidden)
+        optimizer=torch.optim.Adam(model.parameters(),lr=c['learning_rate'],weight_decay=c['weight_decay'])
+        loss_fn=nn.BCEWithLogitsLoss(pos_weight=torch.tensor(float((y==0).sum()/max(1,y.sum()))))
+        best_loss=np.inf; saved=None; bad=0; history=[]
+        for epoch in range(c['epochs']):
+            model.train(); order=np.random.default_rng(seed+epoch).permutation(len(y)); total=0
+            for start in range(0,len(y),c['batch_size']):
+                idx=order[start:start+c['batch_size']]
+                optimizer.zero_grad(); loss=loss_fn(model(torch.from_numpy(x[idx])),torch.from_numpy(y[idx]))
+                loss.backward(); optimizer.step(); total+=loss.item()*len(idx)
+            vp=probability(model,vx)
+            # Validation BCE chooses epoch; validation F1 chooses hidden size and threshold.
+            clipped=np.clip(vp,1e-7,1-1e-7)
+            val_loss=float(-(vy*np.log(clipped)+(1-vy)*np.log(1-clipped)).mean())
+            history.append(dict(epoch=epoch+1,train_loss=total/len(y),val_bce=val_loss))
+            if val_loss < best_loss:
+                best_loss=val_loss; saved=copy.deepcopy(model.state_dict()); best_epoch=epoch+1; bad=0
+            else:
+                bad+=1
+            print(f'{kind} hidden={hidden} epoch={epoch+1} val_bce={val_loss:.4f}',flush=True)
+            if bad>=c['patience']:
+                break
+        model.load_state_dict(saved)
+        chosen,thresholds=tune(vy,probability(model,vx),c['threshold_candidates'])
+        row=dict(model=kind,hidden=hidden,best_epoch=best_epoch,validation=chosen,history=history,thresholds=thresholds)
+        candidates.append(row)
+        if winner is None or chosen['f1']>winner['validation']['f1']:
+            winner=row; best_model=copy.deepcopy(model)
+    return best_model,winner,candidates
+
+
 def main():
     parser=argparse.ArgumentParser(); parser.add_argument('--rebuild',action='store_true'); args=parser.parse_args()
     cfg=load_config(); c=cfg['crossing']; seed=cfg['seed']
@@ -103,37 +141,8 @@ def main():
     x,y,_=data['train']; vx,vy,_=data['val']
     candidates=[]; best={}; predictions={}; results=[]
     for kind in ('mlp','lstm'):
-        winner=None
-        for hidden in c['hidden_dims']:
-            torch.manual_seed(seed)
-            model=CrossingNet(kind,x.shape[-1],hidden)
-            optimizer=torch.optim.Adam(model.parameters(),lr=c['learning_rate'],weight_decay=c['weight_decay'])
-            loss_fn=nn.BCEWithLogitsLoss(pos_weight=torch.tensor(float((y==0).sum()/max(1,y.sum()))))
-            best_loss=np.inf; saved=None; bad=0; history=[]
-            for epoch in range(c['epochs']):
-                model.train(); order=np.random.default_rng(seed+epoch).permutation(len(y)); total=0
-                for start in range(0,len(y),c['batch_size']):
-                    idx=order[start:start+c['batch_size']]
-                    optimizer.zero_grad(); loss=loss_fn(model(torch.from_numpy(x[idx])),torch.from_numpy(y[idx]))
-                    loss.backward(); optimizer.step(); total+=loss.item()*len(idx)
-                vp=probability(model,vx)
-                # Validation BCE chooses epoch; validation F1 chooses hidden size and threshold.
-                clipped=np.clip(vp,1e-7,1-1e-7)
-                val_loss=float(-(vy*np.log(clipped)+(1-vy)*np.log(1-clipped)).mean())
-                history.append(dict(epoch=epoch+1,train_loss=total/len(y),val_bce=val_loss))
-                if val_loss < best_loss:
-                    best_loss=val_loss; saved=copy.deepcopy(model.state_dict()); best_epoch=epoch+1; bad=0
-                else:
-                    bad+=1
-                print(f'{kind} hidden={hidden} epoch={epoch+1} val_bce={val_loss:.4f}',flush=True)
-                if bad>=c['patience']:
-                    break
-            model.load_state_dict(saved)
-            chosen,thresholds=tune(vy,probability(model,vx),c['threshold_candidates'])
-            row=dict(model=kind,hidden=hidden,best_epoch=best_epoch,validation=chosen,history=history,thresholds=thresholds)
-            candidates.append(row)
-            if winner is None or chosen['f1']>winner['validation']['f1']:
-                winner=row; best_model=copy.deepcopy(model)
+        best_model,winner,trials=fit_on_validation(kind,x,y,vx,vy,c,seed)
+        candidates.extend(trials)
         best[kind]=winner
         torch.save(dict(state_dict=best_model.state_dict(),kind=kind,hidden=winner['hidden'],
                         mean=mean.tolist(),scale=scale.tolist(),features=c['features'],
