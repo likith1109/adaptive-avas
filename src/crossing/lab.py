@@ -15,14 +15,18 @@ from src.data.load_pie_annotations import load_config
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build-only', action='store_true', help='Generate the local lab without opening sockets')
+    parser.add_argument('--port', type=int, help='Override the Dashcam Lab port for this run')
     args = parser.parse_args()
+    if args.port is not None and not 1 <= args.port <= 65535:
+        parser.error('--port must be between 1 and 65535')
     cfg = load_config()
     settings = cfg['crossing']['dashcam_lab']
     output = build_lab(cfg)
     if args.build_only:
         print(output/'index.html')
         return
-    host, port = settings['host'], settings['port']
+    host = settings['host']
+    port = settings['port'] if args.port is None else args.port
     handler = functools.partial(SimpleHTTPRequestHandler, directory=str(output.resolve()))
     companion = None
     # Reuse a running Streamlit instance. Only terminate a companion we own.
