@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{color-scheme:dark;--bg:#10161d;--panel:#18212b;--line:#303d4b;--muted:#a5b3c3;--ink:#eef3f8;--gold:#ffcd70;--green:#62d6b0}
+:root{color-scheme:dark;--bg:#10171c;--panel:#1a252c;--line:#35454d;--muted:#b5c4c7;--ink:#f5f6ed;--gold:#ffc878;--green:#b8efc5}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:13px system-ui,sans-serif}
@@ -10,7 +10,7 @@ button:hover{border-color:#b9c9d8}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 button[aria-pressed=true]{background:#274c45;border-color:var(--green);color:#bfffe9}
 small,.muted{color:var(--muted)}
-.console{max-width:1440px;margin:auto;padding:12px;border:1px solid var(--line);border-radius:10px}
+.console{max-width:1440px;margin:auto;padding:12px;border:1px solid var(--line);border-radius:12px}
 .topline{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:10px}
 .eyebrow{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .live-dot{color:var(--green)}
@@ -23,7 +23,7 @@ video{display:none}
 #status{position:absolute;bottom:10px;left:10px;right:10px;background:#10161de8;border-radius:4px;padding:6px 8px;font-size:11px;color:#cfdae6}
 #status[data-state=ready]{background:#10161dbb;color:#b2c5d5}
 #status[data-state=error]{background:#5c252b;color:#fff}
-.side{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .metric{border-bottom:1px solid var(--line);padding-bottom:10px}
 .metric:last-child{border-bottom:0;padding-bottom:0}
 .label{font-size:11px;color:var(--muted);margin-bottom:4px}
@@ -35,7 +35,7 @@ video{display:none}
 #observed{font-size:13px;color:var(--green)}
 .score-note{font-size:10px;color:var(--muted);margin-top:4px}
 .transport{font-size:12px;display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
-#play{background:#deebf3;color:#10202c;font-weight:650;min-width:76px}
+#play{background:var(--green);color:#16261e;font-weight:650;min-width:76px}
 #restart{padding:8px 10px}
 .ab{display:flex;gap:4px;margin-left:auto}
 .ab button{font-size:12px;padding:8px 10px}
